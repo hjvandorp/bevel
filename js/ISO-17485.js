@@ -1,5 +1,5 @@
 /**
- * ISO-17485.js — Bevel Gear Accuracy & Tolerances per ANSI/AGMA ISO 17485-A08 (ISO 17485:2006).
+ * ISO-17485.js — Bevel Gear Accuracy & Tolerances per ISO 17485:2006.
  *
  * Implements:
  *   - Tolerance diameter dT1, dT2 (Clause 4)
@@ -24,10 +24,10 @@
     // Annex B Table B.1 — Design single-flank tooth-mesh factor q
     const APPLICATION_Q_FACTORS = {
         passenger_car: { label: 'Passenger Car / Quiet Automotive', q: 0.05 },
-        truck:         { label: 'Truck / Commercial Vehicle',       q: 1.00 },
-        industrial:    { label: 'General Industrial',               q: 2.25 },
-        aircraft:      { label: 'Aircraft / High-Speed Precision',  q: 2.00 },
-        custom:        { label: 'Custom Design Value',              q: null }
+        truck: { label: 'Truck / Commercial Vehicle', q: 1.00 },
+        industrial: { label: 'General Industrial', q: 2.25 },
+        aircraft: { label: 'Aircraft / High-Speed Precision', q: 2.00 },
+        custom: { label: 'Custom Design Value', q: null }
     };
 
     /**
