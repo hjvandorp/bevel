@@ -80,7 +80,6 @@
     <div class="bar">
         <span class="title" id="popout-title">2D View</span>
         <div class="actions">
-            <button id="btn-reset">Reset View</button>
             <button id="btn-save">Save PNG</button>
         </div>
     </div>
@@ -123,12 +122,34 @@
                 ctx.drawImage(img, x, y, w, h);
             }
 
+            function resetView() {
+                zoom = 1; panX = 0; panY = 0;
+                draw();
+            }
+
+            stage.title = 'Scroll to zoom, drag to pan, double-click to reset view';
+
             stage.addEventListener('wheel', e => {
                 e.preventDefault();
+                const dpr = window.devicePixelRatio || 1;
+                const rect = stage.getBoundingClientRect();
+                const mx = (e.clientX - rect.left) * dpr;
+                const my = (e.clientY - rect.top) * dpr;
                 const factor = e.deltaY < 0 ? 1.12 : 1 / 1.12;
-                zoom = Math.max(0.25, Math.min(12, zoom * factor));
+                const newZoom = Math.max(0.25, Math.min(12, zoom * factor));
+                const ratio = newZoom / zoom;
+                const dx = mx - canvas.width / 2 - panX;
+                const dy = my - canvas.height / 2 - panY;
+                panX -= dx * (ratio - 1);
+                panY -= dy * (ratio - 1);
+                zoom = newZoom;
                 draw();
             }, { passive: false });
+
+            stage.addEventListener('dblclick', e => {
+                e.preventDefault();
+                resetView();
+            });
 
             stage.addEventListener('mousedown', e => {
                 dragging = true;
@@ -145,11 +166,6 @@
                 draw();
             });
             window.addEventListener('mouseup', () => { dragging = false; });
-
-            document.getElementById('btn-reset').addEventListener('click', () => {
-                zoom = 1; panX = 0; panY = 0;
-                draw();
-            });
 
             document.getElementById('btn-save').addEventListener('click', () => {
                 if (!img) return;

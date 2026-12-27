@@ -287,6 +287,14 @@
                 add('error', 'ISO 10300-3:2014', `Bending safety factor (Method B1) SF = ${minSF.toFixed(2)} < ${sfMin.toFixed(1)} recommended minimum.`);
             }
         }
+        if (rating && rating.scuffing) {
+            const ss = rating.scuffing.S_S;
+            if (ss < 1.0) {
+                add('error', 'ISO/TS 10300-20:2021', `Scuffing safety factor S_S = ${ss.toFixed(2)} < 1.0 (θ_C,max = ${rating.scuffing.theta_C_max.toFixed(0)} °C ≥ θ_S = ${rating.scuffing.theta_S_min.toFixed(0)} °C). High scuffing risk.`);
+            } else if (ss < 1.5) {
+                add('warn', 'ISO/TS 10300-20:2021', `Marginal scuffing safety factor S_S = ${ss.toFixed(2)} (< 1.5 recommended). Consider higher EP oil, lower oil temperature, or injection cooling.`);
+            }
+        }
 
         if (tol) {
             tol.pinion.outOfRange.forEach(msg => add('info', 'ISO 17485:2006', `Pinion: ${msg}`));

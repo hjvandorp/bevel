@@ -18,6 +18,7 @@
         const fF = v => U.format(v, 'force', undefined, true);
         const fT = v => U.format(v, 'torque', undefined, true);
         const fP = v => U.format(v, 'power', undefined, true);
+        const fTemp = v => U.format(v, 'temp', 1, true);
         const fTol = v => v === null || v === undefined ? '—' : U.format(v, 'tolMicro', undefined, true);
 
         // Render light-theme 2D snapshots offscreen
@@ -38,6 +39,8 @@
         const b1 = rating ? rating.b1 : null;
         const b2 = rating ? rating.b2 : null;
         const spec = rating ? rating.spectrum : null;
+        const scuff = rating ? rating.scuffing : null;
+        const scuffSvg = scuff ? root.Graphics2D.buildScuffingProfileSVG(scuff, true) : '';
 
         const warnHtml = (warnings || []).map(w =>
             `<li class="w-${w.severity}"><strong>[${w.code}]</strong> ${w.message}</li>`
@@ -179,6 +182,21 @@
             <tr><td>Bending (SF)</td><td class="num">${spec.bending1.U.toExponential(2)} / ${spec.bending1.S.toFixed(2)} / ${Number.isFinite(spec.bending1.lifeHours) ? spec.bending1.lifeHours.toFixed(0) + ' h' : '∞'}</td><td class="num">${spec.bending2.U.toExponential(2)} / ${spec.bending2.S.toFixed(2)} / ${Number.isFinite(spec.bending2.lifeHours) ? spec.bending2.lifeHours.toFixed(0) + ' h' : '∞'}</td></tr>
         </tbody>
     </table>` : ''}
+
+    ${scuff ? `
+    <h2>4c. ISO/TS 10300-20:2021 Scuffing Load Capacity (Flash Temperature Method)</h2>
+    <table>
+        <thead><tr><th>Scuffing Parameter</th><th>Symbol</th><th class="num">Value</th></tr></thead>
+        <tbody>
+            <tr><td>Oil / Bulk Temperature</td><td>θ_Oil / θ_M</td><td class="num">${fTemp(scuff.theta_Oil)} / ${fTemp(scuff.theta_M)}</td></tr>
+            <tr><td>Max Flash Temperature / Max Contact Temperature</td><td>θ_fl,max / θ_C,max</td><td class="num">${(U.isUS() ? scuff.theta_fl_max * 1.8 : scuff.theta_fl_max).toFixed(1)} ${U.isUS() ? '°F' : 'K'} / ${fTemp(scuff.theta_C_max)} (at Y=${scuff.theta_C_max_Y_idx})</td></tr>
+            <tr><td>Scuffing Test Limit / Temperature Factor / Permissible Temp</td><td>θ_S,DIN / X_T / θ_SC</td><td class="num">${fTemp(scuff.theta_SDIN)} / ${scuff.X_T.toFixed(3)} / ${fTemp(scuff.theta_SC)}</td></tr>
+            <tr><td>Meshing Power Loss / Mean Friction Coefficient</td><td>P_VZP / μ_m</td><td class="num">${fP(scuff.P_VZP)} / ${scuff.mu_m.toFixed(4)}</td></tr>
+            <tr><td>Influence Factors (X_S / X_CA / X_L / X_W / X_E / X_Q)</td><td>—</td><td class="num">${scuff.X_S.toFixed(2)} / ${scuff.X_CA.toFixed(2)} / ${scuff.X_L.toFixed(2)} / ${scuff.X_W.toFixed(2)} / ${scuff.X_E.toFixed(2)} / ${scuff.X_Q.toFixed(2)}</td></tr>
+            <tr><td><strong>Minimum Scuffing Safety Factor</strong></td><td><strong>S_S,min</strong></td><td class="num ${scuff.S_S >= 1.5 ? 'pass' : (scuff.S_S < 1.0 ? 'fail' : '')}"><strong>${scuff.S_S.toFixed(2)}</strong> (at Y=${scuff.S_S_Y_idx})</td></tr>
+        </tbody>
+    </table>
+    <div style="margin:10px 0;">${scuffSvg}</div>` : ''}
 
     <h2>5. 3D Mesh Forces (ISO 23509:2016 Annex D) &amp; Efficiency (ISO/TR 22849:2011 Cl. 6)</h2>
     <div class="grid-2">

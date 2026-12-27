@@ -76,6 +76,22 @@
         ctx.restore();
     }
 
+    function prepareCanvas2D(canvas, options = {}) {
+        const ctx = canvas.getContext('2d');
+        const isLive = !options.ignoreViewState && canvas.clientWidth > 0 && canvas.clientHeight > 0;
+        const dpr = isLive ? Math.min(window.devicePixelRatio || 1, 2) : 1;
+        const W = isLive ? canvas.clientWidth : canvas.width;
+        const H = isLive ? canvas.clientHeight : canvas.height;
+        const targetW = Math.max(1, Math.round(W * dpr));
+        const targetH = Math.max(1, Math.round(H * dpr));
+        if (isLive && (canvas.width !== targetW || canvas.height !== targetH)) {
+            canvas.width = targetW;
+            canvas.height = targetH;
+        }
+        ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+        return { ctx, W, H, dpr };
+    }
+
     function attachPanZoom(canvas, onRedraw, onStateChange) {
         if (!canvas || canvas.dataset.pzBound) return;
         canvas.dataset.pzBound = '1';
@@ -83,26 +99,29 @@
         st.onStateChange = onStateChange || null;
         canvas.title = 'Scroll to zoom, drag to pan, double-click to reset view';
 
+        const getLogicalSize = () => ({
+            w: canvas.clientWidth > 0 ? canvas.clientWidth : canvas.width,
+            h: canvas.clientHeight > 0 ? canvas.clientHeight : canvas.height
+        });
+
         const toCanvasCoords = (e) => {
             const rect = canvas.getBoundingClientRect();
-            const scaleX = canvas.width / Math.max(1, rect.width);
-            const scaleY = canvas.height / Math.max(1, rect.height);
             return {
-                x: (e.clientX - rect.left) * scaleX,
-                y: (e.clientY - rect.top) * scaleY,
-                scaleX, scaleY
+                x: e.clientX - rect.left,
+                y: e.clientY - rect.top
             };
         };
 
         canvas.addEventListener('wheel', e => {
             e.preventDefault();
             const pt = toCanvasCoords(e);
+            const { w, h } = getLogicalSize();
             const factor = e.deltaY < 0 ? 1.12 : 1 / 1.12;
             const newZoom = Math.max(0.25, Math.min(20, st.zoom * factor));
             const ratio = newZoom / st.zoom;
-            // Zoom toward cursor position
-            const dx = pt.x - canvas.width / 2 - st.panX;
-            const dy = pt.y - canvas.height / 2 - st.panY;
+            // Zoom toward cursor position (in 1:1 CSS pixel coordinates)
+            const dx = pt.x - w / 2 - st.panX;
+            const dy = pt.y - h / 2 - st.panY;
             st.panX -= dx * (ratio - 1);
             st.panY -= dy * (ratio - 1);
             st.zoom = newZoom;
@@ -141,11 +160,8 @@
                 return;
             }
             if (!st.dragging) return;
-            const rect = canvas.getBoundingClientRect();
-            const scaleX = canvas.width / Math.max(1, rect.width);
-            const scaleY = canvas.height / Math.max(1, rect.height);
-            st.panX += (e.clientX - st.lastX) * scaleX;
-            st.panY += (e.clientY - st.lastY) * scaleY;
+            st.panX += (e.clientX - st.lastX);
+            st.panY += (e.clientY - st.lastY);
             st.lastX = e.clientX;
             st.lastY = e.clientY;
             onRedraw();
@@ -153,6 +169,7 @@
 
         window.addEventListener('mouseup', () => {
             if (st.boxStart && st.boxCurrent) {
+                const { w, h } = getLogicalSize();
                 const x1 = Math.min(st.boxStart.x, st.boxCurrent.x);
                 const y1 = Math.min(st.boxStart.y, st.boxCurrent.y);
                 const bw = Math.abs(st.boxCurrent.x - st.boxStart.x);
@@ -162,11 +179,11 @@
                 if (bw >= 12 && bh >= 12) {
                     const bxCenter = x1 + bw / 2;
                     const byCenter = y1 + bh / 2;
-                    const zoomFactor = Math.min(canvas.width / bw, canvas.height / bh);
+                    const zoomFactor = Math.min(w / bw, h / bh);
                     const newZoom = Math.max(0.25, Math.min(20, st.zoom * zoomFactor));
                     const ratio = newZoom / st.zoom;
-                    st.panX = (st.panX - (bxCenter - canvas.width / 2)) * ratio;
-                    st.panY = (st.panY - (byCenter - canvas.height / 2)) * ratio;
+                    st.panX = (st.panX - (bxCenter - w / 2)) * ratio;
+                    st.panY = (st.panY - (byCenter - h / 2)) * ratio;
                     st.zoom = newZoom;
                 }
                 st.boxZoomMode = false;
@@ -176,6 +193,14 @@
             }
             st.dragging = false;
         });
+
+        // Keep 2D canvas pixel dimensions synced 1:1 with CSS size on resize / tab switch
+        if (typeof ResizeObserver !== 'undefined') {
+            const ro = new ResizeObserver(() => {
+                if (canvas.clientWidth > 0 && canvas.clientHeight > 0) onRedraw();
+            });
+            ro.observe(canvas);
+        }
     }
 
     function toggleGrid(canvasId) {
@@ -326,8 +351,7 @@
 
     function renderAxialSection(canvas, geom, options = {}) {
         if (!canvas || !geom) return;
-        const ctx = canvas.getContext('2d');
-        const W = canvas.width, H = canvas.height;
+        const { ctx, W, H } = prepareCanvas2D(canvas, options);
         const st = options.ignoreViewState ? { zoom: 1, panX: 0, panY: 0 } : getState(canvas.id);
         const light = Boolean(options.lightTheme);
 
@@ -436,18 +460,20 @@
         const U = root.Units;
         const fmtL = v => U ? U.format(v, 'length', undefined, true) : `${v.toFixed(2)} mm`;
 
+        // Translucent HUD backdrop so legend text stays crisp even when zoomed over geometry
+        ctx.fillStyle = light ? 'rgba(255, 255, 255, 0.86)' : 'rgba(208, 213, 221, 0.84)';
+        ctx.fillRect(6, 4, W - 12, 82);
+
         ctx.fillStyle = txtCol;
-        ctx.font = '600 13px Roboto, sans-serif';
-        ctx.fillText(`Axial Cross-Section — Σ = ${geom.inputs.Sigma.toFixed(1)}°${Math.abs(geom.inputs.a) > 1e-6 ? `, Offset a = ${fmtL(geom.inputs.a)} (projected)` : ''}`, 14, 22);
-        ctx.font = '400 12px Roboto, sans-serif';
+        ctx.font = '600 14px Roboto, sans-serif';
+        ctx.fillText(`Axial Cross-Section — Σ = ${geom.inputs.Sigma.toFixed(1)}°${Math.abs(geom.inputs.a) > 1e-6 ? `, Offset a = ${fmtL(geom.inputs.a)} (projected)` : ''}`, 12, 22);
+        ctx.font = '500 12.5px Roboto, sans-serif';
         ctx.fillStyle = pStroke;
-        ctx.fillText(`■ Pinion (z1=${geom.inputs.z1}, δ1=${geom.delta1.toFixed(2)}°, dae1=${fmtL(geom.dae1)}, txo1=${fmtL(geom.txo1)})`, 14, 42);
+        ctx.fillText(`■ Pinion (z1=${geom.inputs.z1}, δ1=${geom.delta1.toFixed(2)}°, dae1=${fmtL(geom.dae1)}, txo1=${fmtL(geom.txo1)})`, 12, 41);
         ctx.fillStyle = wStroke;
-        ctx.fillText(`■ Wheel (z2=${geom.inputs.z2}, δ2=${geom.delta2.toFixed(2)}°, dae2=${fmtL(geom.dae2)}, txo2=${fmtL(geom.txo2)})`, 14, 60);
+        ctx.fillText(`■ Wheel (z2=${geom.inputs.z2}, δ2=${geom.delta2.toFixed(2)}°, dae2=${fmtL(geom.dae2)}, txo2=${fmtL(geom.txo2)})`, 12, 59);
         ctx.fillStyle = pitchCol;
-        ctx.fillText(`--- Pitch Cones (Rm1=${fmtL(geom.Rm1)}, Rm2=${fmtL(geom.Rm2)})`, 14, 78);
-        ctx.fillStyle = mutedCol;
-        ctx.fillText('Scroll to zoom • Drag to pan • Double-click to reset', W - 295, H - 12);
+        ctx.fillText(`--- Pitch Cones (Rm1=${fmtL(geom.Rm1)}, Rm2=${fmtL(geom.Rm2)})`, 12, 77);
         drawBoxZoomRect(ctx, st);
     }
 
@@ -546,8 +572,7 @@
 
     function renderVirtualToothMesh(canvas, geom, virtB1, options = {}) {
         if (!canvas || !geom || !virtB1) return;
-        const ctx = canvas.getContext('2d');
-        const W = canvas.width, H = canvas.height;
+        const { ctx, W, H } = prepareCanvas2D(canvas, options);
         const st = options.ignoreViewState ? { zoom: 1, panX: 0, panY: 0 } : getState(canvas.id);
         const light = Boolean(options.lightTheme);
 
@@ -620,16 +645,20 @@
         ctx.arc(ox, oy, 3.5, 0, Math.PI * 2);
         ctx.fill();
 
+        // Translucent HUD backdrop for crisp readability over zoomed mesh
+        ctx.fillStyle = light ? 'rgba(255, 255, 255, 0.86)' : 'rgba(208, 213, 221, 0.84)';
+        ctx.fillRect(6, 4, W - 12, geom.rootFillet ? 64 : 46);
+
         ctx.fillStyle = '#1b1f26';
-        ctx.font = '600 13px Roboto, sans-serif';
-        ctx.fillText(`Virtual Cylindrical Normal Mesh (at Rm) — zvn1=${virtB1.zvn1.toFixed(1)}, zvn2=${virtB1.zvn2.toFixed(1)}, αe=${virtB1.alpha_e.toFixed(2)}°`, 14, 22);
-        ctx.font = '400 12px Roboto, sans-serif';
+        ctx.font = '600 14px Roboto, sans-serif';
+        ctx.fillText(`Virtual Cylindrical Normal Mesh (at Rm) — zvn1=${virtB1.zvn1.toFixed(1)}, zvn2=${virtB1.zvn2.toFixed(1)}, αe=${virtB1.alpha_e.toFixed(2)}°`, 12, 22);
+        ctx.font = '500 12.5px Roboto, sans-serif';
         ctx.fillStyle = '#dc2626';
-        ctx.fillText(`— Line of Action (gva=${virtB1.gva.toFixed(2)} mm, εvα=${virtB1.eps_valpha.toFixed(3)}, εvβ=${virtB1.eps_vbeta.toFixed(3)}, εvγ=${virtB1.eps_vgamma.toFixed(3)})`, 14, 42);
+        ctx.fillText(`— Line of Action (gva=${virtB1.gva.toFixed(2)} mm, εvα=${virtB1.eps_valpha.toFixed(3)}, εvβ=${virtB1.eps_vbeta.toFixed(3)}, εvγ=${virtB1.eps_vgamma.toFixed(3)})`, 12, 41);
         if (geom.rootFillet) {
             const rfOk = geom.rootFillet.allOk;
             ctx.fillStyle = rfOk ? '#15803d' : '#dc2626';
-            ctx.fillText(`Root Fillets: ρa01=${geom.rho_a01.toFixed(2)} mm, ρa02=${geom.rho_a02.toFixed(2)} mm — ${rfOk ? 'Clear of Working Depth' : 'CHECK INTERFERENCE / CLEARANCE'}`, 14, 60);
+            ctx.fillText(`Root Fillets: ρa01=${geom.rho_a01.toFixed(2)} mm, ρa02=${geom.rho_a02.toFixed(2)} mm — ${rfOk ? 'Clear of Working Depth' : 'CHECK INTERFERENCE / CLEARANCE'}`, 12, 59);
         }
         drawBoxZoomRect(ctx, st);
     }
@@ -639,8 +668,7 @@
      */
     function renderZoneOfAction(canvas, geom, virtB1, options = {}) {
         if (!canvas || !geom || !virtB1) return;
-        const ctx = canvas.getContext('2d');
-        const W = canvas.width, H = canvas.height;
+        const { ctx, W, H } = prepareCanvas2D(canvas, options);
         const st = options.ignoreViewState ? { zoom: 1, panX: 0, panY: 0, showGrid: false } : getState(canvas.id);
         const light = Boolean(options.lightTheme);
 
@@ -705,7 +733,7 @@
             ctx.lineTo(p2x, p2y);
             ctx.stroke();
             ctx.fillStyle = color;
-            ctx.font = '500 11px Roboto, sans-serif';
+            ctx.font = '600 12.5px Roboto, sans-serif';
             ctx.fillText(label, p2x + 6, p2y + 4);
         };
 
@@ -713,16 +741,20 @@
         drawContact(virtB1.contactPitting.t, '#b34d00', 1.6, 'lt');
         drawContact(virtB1.contactPitting.r, '#b34d00', 1.6, 'lr');
 
+        ctx.fillStyle = light ? 'rgba(255, 255, 255, 0.86)' : 'rgba(208, 213, 221, 0.84)';
+        ctx.fillRect(6, 4, W - 12, 24);
+        ctx.fillRect(6, H - 26, W - 12, 22);
+
         ctx.fillStyle = '#1b1f26';
-        ctx.font = '600 13px Roboto, sans-serif';
-        ctx.fillText(`Plane of Action & Contact Zone — bv,eff = ${bveff.toFixed(2)} mm, gva = ${gva.toFixed(2)} mm, βvb = ${virtB1.beta_vb.toFixed(2)}°`, 14, 22);
-        ctx.font = '400 11.5px Roboto, sans-serif';
+        ctx.font = '600 14px Roboto, sans-serif';
+        ctx.fillText(`Plane of Action & Contact Zone — bv,eff = ${bveff.toFixed(2)} mm, gva = ${gva.toFixed(2)} mm, βvb = ${virtB1.beta_vb.toFixed(2)}°`, 12, 21);
+        ctx.font = '500 12.5px Roboto, sans-serif';
         ctx.fillStyle = '#1d4ed8';
-        ctx.fillText('■ Method B1 Zone (Parallelogram)', 14, H - 14);
+        ctx.fillText('■ Method B1 Zone (Parallelogram)', 12, H - 10);
         ctx.fillStyle = '#15803d';
-        ctx.fillText('● Method B2 Zone (Ellipse)', 225, H - 14);
+        ctx.fillText('● Method B2 Zone (Ellipse)', 240, H - 10);
         ctx.fillStyle = '#dc2626';
-        ctx.fillText('— Mean Contact Line lbm', 400, H - 14);
+        ctx.fillText('— Mean Contact Line lbm', 430, H - 10);
         drawBoxZoomRect(ctx, st);
     }
 
@@ -887,6 +919,109 @@
         img.src = url;
     }
 
+    /* =========================================================================
+     * ISO/TS 10300-20:2021 Scuffing Contact Temperature Profile SVG Chart
+     * ========================================================================= */
+    function buildScuffingProfileSVG(scuff, lightTheme = false) {
+        if (!scuff || !scuff.points || scuff.points.length < 2) return '';
+        const U = root.Units;
+        const pts = scuff.points;
+        const W = 760, H = 260;
+        const padL = 64, padR = 26, padT = 28, padB = 46;
+        const plotW = W - padL - padR;
+        const plotH = H - padT - padB;
+
+        const bg = lightTheme ? '#ffffff' : '#16191f';
+        const gridCol = lightTheme ? '#d7dce2' : '#2b313c';
+        const txtCol = lightTheme ? '#1b1f26' : '#d6dbe4';
+        const subCol = lightTheme ? '#4b5563' : '#9aa4b2';
+
+        const toDispT = c => U ? U.fromMetric(c, 'temp') : c;
+        const toDispL = mm => U ? U.fromMetric(mm, 'length') : mm;
+        const tUnit = U ? U.QUANTITIES.temp[U.isUS() ? 'us' : 'metric'].label : '°C';
+        const lUnit = U ? U.QUANTITIES.length[U.isUS() ? 'us' : 'metric'].label : 'mm';
+
+        const gMin = pts[0].gY;
+        const gMax = pts[pts.length - 1].gY;
+        const gSpan = Math.max(1e-6, gMax - gMin);
+
+        const allTempsC = [scuff.theta_Oil, scuff.theta_M, scuff.theta_SC];
+        pts.forEach(p => { allTempsC.push(p.theta_C_Y, p.theta_S_Y); });
+        const rawMin = Math.min(...allTempsC.map(toDispT));
+        const rawMax = Math.max(...allTempsC.map(toDispT));
+        const tPad = Math.max(20, (rawMax - rawMin) * 0.12);
+        const yMin = Math.floor((rawMin - tPad * 0.5) / 20) * 20;
+        const yMax = Math.ceil((rawMax + tPad) / 20) * 20;
+        const ySpan = Math.max(1, yMax - yMin);
+
+        const sx = g => padL + ((g - gMin) / gSpan) * plotW;
+        const sy = tDisp => padT + plotH - ((tDisp - yMin) / ySpan) * plotH;
+
+        let svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${W} ${H}" width="${W}" height="${H}" style="width:100%;max-width:${W}px;height:auto;display:block;">`;
+        svg += `<rect width="${W}" height="${H}" rx="4" fill="${bg}"/>`;
+
+        // Horizontal temperature grid lines
+        const nTicks = 5;
+        for (let k = 0; k <= nTicks; k++) {
+            const tv = yMin + (ySpan * k) / nTicks;
+            const y = sy(tv);
+            svg += `<line x1="${padL}" y1="${y.toFixed(1)}" x2="${W - padR}" y2="${y.toFixed(1)}" stroke="${gridCol}" stroke-width="1"/>`;
+            svg += `<text x="${padL - 8}" y="${(y + 4).toFixed(1)}" fill="${subCol}" font-size="11" text-anchor="end" font-family="Roboto,sans-serif">${tv.toFixed(0)}</text>`;
+        }
+
+        // Pitch point vertical line (g_Y = 0)
+        if (gMin < 0 && gMax > 0) {
+            const x0 = sx(0);
+            svg += `<line x1="${x0.toFixed(1)}" y1="${padT}" x2="${x0.toFixed(1)}" y2="${padT + plotH}" stroke="${gridCol}" stroke-dasharray="4,3" stroke-width="1.2"/>`;
+            svg += `<text x="${x0.toFixed(1)}" y="${padT + plotH + 14}" fill="${subCol}" font-size="10" text-anchor="middle" font-family="Roboto,sans-serif">P (0)</text>`;
+        }
+
+        // Start (A) and End (E) X labels
+        svg += `<text x="${padL}" y="${padT + plotH + 14}" fill="${subCol}" font-size="10" text-anchor="start" font-family="Roboto,sans-serif">A (${toDispL(gMin).toFixed(2)} ${lUnit})</text>`;
+        svg += `<text x="${W - padR}" y="${padT + plotH + 14}" fill="${subCol}" font-size="10" text-anchor="end" font-family="Roboto,sans-serif">E (${toDispL(gMax).toFixed(2)} ${lUnit})</text>`;
+        svg += `<text x="${padL + plotW / 2}" y="${H - 8}" fill="${txtCol}" font-size="11" text-anchor="middle" font-family="Roboto,sans-serif">Path of Contact Coordinate g_Y (${lUnit})</text>`;
+        svg += `<text x="16" y="${padT + plotH / 2}" fill="${txtCol}" font-size="11" text-anchor="middle" font-family="Roboto,sans-serif" transform="rotate(-90 16 ${padT + plotH / 2})">Temperature (${tUnit})</text>`;
+
+        // Bulk temperature theta_M dashed reference line
+        const yM = sy(toDispT(scuff.theta_M));
+        svg += `<line x1="${padL}" y1="${yM.toFixed(1)}" x2="${W - padR}" y2="${yM.toFixed(1)}" stroke="#3b82f6" stroke-dasharray="6,4" stroke-width="1.5"/>`;
+
+        // Permissible contact temperature theta_S,Y polyline
+        const sPath = pts.map((p, idx) => `${idx === 0 ? 'M' : 'L'}${sx(p.gY).toFixed(1)},${sy(toDispT(p.theta_S_Y)).toFixed(1)}`).join(' ');
+        svg += `<path d="${sPath}" fill="none" stroke="#ef4444" stroke-width="2" stroke-dasharray="6,3"/>`;
+
+        // Contact temperature theta_C,Y polyline + subtle area fill above theta_M
+        const cPath = pts.map((p, idx) => `${idx === 0 ? 'M' : 'L'}${sx(p.gY).toFixed(1)},${sy(toDispT(p.theta_C_Y)).toFixed(1)}`).join(' ');
+        const areaPath = `${cPath} L${sx(gMax).toFixed(1)},${yM.toFixed(1)} L${sx(gMin).toFixed(1)},${yM.toFixed(1)} Z`;
+        svg += `<path d="${areaPath}" fill="#ff800d" fill-opacity="0.16"/>`;
+        svg += `<path d="${cPath}" fill="none" stroke="#ff800d" stroke-width="2.4"/>`;
+
+        // Points & critical minimum S_S marker
+        pts.forEach(p => {
+            const cx = sx(p.gY);
+            const cy = sy(toDispT(p.theta_C_Y));
+            const isCrit = p.Y === scuff.S_S_Y_idx;
+            svg += `<circle cx="${cx.toFixed(1)}" cy="${cy.toFixed(1)}" r="${isCrit ? 4.8 : 2.5}" fill="${isCrit ? '#ef4444' : '#ff800d'}" stroke="${bg}" stroke-width="1.2"/>`;
+            if (isCrit) {
+                const lblY = Math.max(padT + 14, cy - 10);
+                const anchor = cx > padL + plotW * 0.72 ? 'end' : (cx < padL + plotW * 0.28 ? 'start' : 'middle');
+                svg += `<text x="${cx.toFixed(1)}" y="${lblY.toFixed(1)}" fill="${txtCol}" font-size="11" font-weight="600" text-anchor="${anchor}" font-family="Roboto,sans-serif">Y=${p.Y}: ${toDispT(p.theta_C_Y).toFixed(0)} ${tUnit} (S_S=${p.S_S_Y.toFixed(2)})</text>`;
+            }
+        });
+
+        // Legend (top bar)
+        const legY = 16;
+        svg += `<line x1="${padL}" y1="${legY}" x2="${padL + 18}" y2="${legY}" stroke="#ff800d" stroke-width="2.4"/>`;
+        svg += `<text x="${padL + 23}" y="${legY + 4}" fill="${txtCol}" font-size="11" font-family="Roboto,sans-serif">Contact Temp θ_C,Y</text>`;
+        svg += `<line x1="${padL + 150}" y1="${legY}" x2="${padL + 168}" y2="${legY}" stroke="#3b82f6" stroke-width="1.5" stroke-dasharray="6,4"/>`;
+        svg += `<text x="${padL + 173}" y="${legY + 4}" fill="${txtCol}" font-size="11" font-family="Roboto,sans-serif">Bulk Temp θ_M (${toDispT(scuff.theta_M).toFixed(0)} ${tUnit})</text>`;
+        svg += `<line x1="${padL + 335}" y1="${legY}" x2="${padL + 353}" y2="${legY}" stroke="#ef4444" stroke-width="2" stroke-dasharray="6,3"/>`;
+        svg += `<text x="${padL + 358}" y="${legY + 4}" fill="${txtCol}" font-size="11" font-family="Roboto,sans-serif">Permissible Temp θ_S,Y (${toDispT(scuff.theta_SC).toFixed(0)} ${tUnit})</text>`;
+
+        svg += `</svg>`;
+        return svg;
+    }
+
     const Graphics2D = {
         attachPanZoom,
         resetView,
@@ -897,6 +1032,7 @@
         renderVirtualToothMesh,
         renderZoneOfAction,
         buildToleranceChartSVG,
+        buildScuffingProfileSVG,
         exportAxialDXF,
         exportVirtualMeshDXF,
         exportCanvasPNG,

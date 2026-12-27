@@ -804,6 +804,128 @@
                     </div>
                 </div>
 
+                <!-- Scuffing Parameters Panel (ISO/TS 10300-20:2021) -->
+                <details class="collapsible">
+                    <summary>Scuffing Rating Parameters (ISO/TS 10300-20:2021 Flash Temperature Method)</summary>
+                    <div class="collapsible-body">
+                        <div class="input-grid">
+                            <div class="input-group">
+                                <label for="scuff-oil-type">Lubricant Type (<span class="sym">X_L</span>, Table 4)</label>
+                                <select id="scuff-oil-type" data-persist>
+                                    <option value="mineral" selected>Mineral Oil (EP / Gear Oil, X_L=1.0)</option>
+                                    <option value="pao">Polyalphaolefin — PAO (X_L=0.8)</option>
+                                    <option value="pg_non_water">Polyglycol, Non-Water-Soluble (X_L=0.7)</option>
+                                    <option value="pg_water">Polyglycol, Water-Soluble (X_L=0.6)</option>
+                                    <option value="phosphate_ester">Phosphate Ester (X_L=1.3)</option>
+                                    <option value="traction">Traction Fluid (X_L=1.5)</option>
+                                </select>
+                            </div>
+                            <div class="input-group">
+                                <label for="scuff-nu100">Oil Viscosity <span class="sym">ν₁₀₀</span> <span
+                                        class="unit-tag">cSt</span></label>
+                                <input type="number" id="scuff-nu100" value="" min="2" max="200" step="0.5"
+                                    placeholder="Auto (VI≈95)" data-persist>
+                            </div>
+                            <div class="input-group">
+                                <label for="scuff-rho15">Oil Density <span class="sym">ρ₁₅</span> <span
+                                        class="unit-tag">kg/m³</span></label>
+                                <input type="number" id="scuff-rho15" value="890" min="700" max="1300" step="5"
+                                    data-persist>
+                            </div>
+                            <div class="input-group">
+                                <label for="scuff-theta-oil">Oil Temperature <span class="sym">θ_Oil</span> <span
+                                        class="unit-tag" data-unit-label="temp">°C</span></label>
+                                <input type="number" id="scuff-theta-oil" value="90" min="20" max="180" step="5"
+                                    data-unit-type="temp" data-persist>
+                            </div>
+                            <div class="input-group">
+                                <label for="scuff-lube-type">Lubrication Mode (<span class="sym">X_S</span>)</label>
+                                <select id="scuff-lube-type" data-persist>
+                                    <option value="dip" selected>Dip (Splash) Lubrication</option>
+                                    <option value="injection">Injection (Spray / Jet, X_S=1.2)</option>
+                                </select>
+                            </div>
+                            <div class="input-group" id="group-scuff-ed">
+                                <label for="scuff-ed">Wheel Immersion Depth <span class="sym">e_d</span> <span
+                                        class="unit-tag" data-unit-label="length">mm</span></label>
+                                <input type="number" id="scuff-ed" value="" min="1" step="1"
+                                    placeholder="Auto: 0.2 × de2" data-unit-type="length" data-persist>
+                            </div>
+                            <div class="input-group">
+                                <label for="scuff-surface-finish">Flank Surface Texture (<span class="sym">C_RS</span>)</label>
+                                <select id="scuff-surface-finish" data-persist>
+                                    <option value="ground" selected>Ground / Milled / Hard Cut (ε=2.0)</option>
+                                    <option value="lapped">Randomly Textured / Lapped (ε=0.5)</option>
+                                </select>
+                            </div>
+                            <div class="input-group">
+                                <label for="scuff-run-in">Running-In State (<span class="sym">X_E</span>)</label>
+                                <select id="scuff-run-in" data-persist>
+                                    <option value="true" selected>Run-In (X_E = 1.0)</option>
+                                    <option value="false">Not Run-In (Eq. 80)</option>
+                                </select>
+                            </div>
+                            <div class="input-group">
+                                <label for="scuff-crowning">Load Sharing Crowning (<span class="sym">e</span>)</label>
+                                <select id="scuff-crowning" data-persist>
+                                    <option value="industrial" selected>Industrial (e = 1.5)</option>
+                                    <option value="automotive">Automotive (e = 3.0)</option>
+                                </select>
+                            </div>
+                            <div class="input-group">
+                                <label for="scuff-driving-gear">Driving Member (<span class="sym">X_Q</span>)</label>
+                                <select id="scuff-driving-gear" data-persist>
+                                    <option value="pinion" selected>Pinion Driving (Speed Reducing)</option>
+                                    <option value="wheel">Wheel Driving (Speed Increasing)</option>
+                                </select>
+                            </div>
+                            <div class="input-group">
+                                <label for="scuff-fzg-test">Scuffing Test Method (Cl. 8.1)</label>
+                                <select id="scuff-fzg-test" data-persist>
+                                    <option value="A/8,3/90" selected>FZG A/8,3/90 (ISO 14635-1)</option>
+                                    <option value="A10/16,6R/90">FZG A10/16,6R/90 (ISO 14635-2)</option>
+                                    <option value="S-A10/16,6R/90">FZG S-A10/16,6R/90 (Shock Test)</option>
+                                    <option value="hypoid">Hypoid-Scuffing-Test (Klein)</option>
+                                    <option value="direct">Direct Limit Temp θ_S,DIN</option>
+                                </select>
+                            </div>
+                            <div class="input-group" id="group-scuff-fzg-stage">
+                                <label for="scuff-fzg-stage">FZG Failure Load Stage (<span class="sym">T_1T</span>, Table 6)</label>
+                                <select id="scuff-fzg-stage" data-persist>
+                                    <option value="12" selected>Stage 12 (534.5 Nm — EP Gear Oil)</option>
+                                    <option value="11">Stage 11 (450.1 Nm)</option>
+                                    <option value="10">Stage 10 (372.6 Nm)</option>
+                                    <option value="9">Stage 9 (302.0 Nm)</option>
+                                    <option value="8">Stage 8 (239.3 Nm)</option>
+                                    <option value="7">Stage 7 (183.4 Nm)</option>
+                                    <option value="6">Stage 6 (135.5 Nm)</option>
+                                    <option value="5">Stage 5 (94.1 Nm)</option>
+                                    <option value="4">Stage 4 (60.8 Nm)</option>
+                                </select>
+                            </div>
+                            <div class="input-group hidden" id="group-scuff-theta-direct">
+                                <label for="scuff-theta-sdin">Direct <span class="sym">θ_S,DIN</span> <span
+                                        class="unit-tag" data-unit-label="temp">°C</span></label>
+                                <input type="number" id="scuff-theta-sdin" value="458" min="100" max="800" step="5"
+                                    data-unit-type="temp" data-persist>
+                            </div>
+                            <div class="input-group">
+                                <label for="scuff-structure">Material Structure (<span class="sym">X_W</span>, Table 7)</label>
+                                <select id="scuff-structure" data-persist>
+                                    <option value="case_avg" selected>Carburized, avg austenite (X_W=1.00)</option>
+                                    <option value="case_low">Carburized, low austenite (X_W=1.15)</option>
+                                    <option value="case_high">Carburized, high austenite (X_W=0.85)</option>
+                                    <option value="through">Through-hardened steel (X_W=1.00)</option>
+                                    <option value="nitrided">Bath / gas nitrided steel (X_W=1.50)</option>
+                                    <option value="phosphated">Phosphate-coated steel (X_W=1.25)</option>
+                                    <option value="copper_coated">Copper-coated steel (X_W=1.50)</option>
+                                    <option value="austenitic">Austenitic stainless steel (X_W=0.45)</option>
+                                </select>
+                            </div>
+                        </div>
+                    </div>
+                </details>
+
                 <!-- Load Spectrum Panel -->
                 <details class="collapsible">
                     <summary>Variable-Load Spectrum (Palmgren-Miner Lifetime &amp; .dat Import/Export)</summary>
@@ -862,6 +984,55 @@
                             <tbody></tbody>
                         </table>
                     </div>
+                </div>
+
+                <!-- Scuffing Output Panel (ISO/TS 10300-20:2021) -->
+                <div class="panel">
+                    <div class="panel-header">
+                        <span class="section-title">ISO/TS 10300-20:2021 Scuffing Load Capacity (Flash Temperature Method)</span>
+                        <span class="section-subtitle">Recommended Minimum: S_S ≥ 1.5 (Marginal 1.0–1.5, High Risk &lt; 1.0)</span>
+                    </div>
+                    <div class="grid-2" style="align-items:start;">
+                        <div class="data-table-wrap">
+                            <table class="data-table" id="scuffing-summary-table">
+                                <thead>
+                                    <tr>
+                                        <th>Scuffing Parameter</th>
+                                        <th>Symbol</th>
+                                        <th class="num">Value</th>
+                                    </tr>
+                                </thead>
+                                <tbody></tbody>
+                            </table>
+                        </div>
+                        <div id="scuffing-chart-wrap" class="svg-chart-wrap"></div>
+                    </div>
+                    <details class="collapsible" style="margin-top:0.85rem;">
+                        <summary>Local Path-of-Contact Scuffing Profile (Y = 0 … 10)</summary>
+                        <div class="collapsible-body">
+                            <div class="data-table-wrap">
+                                <table class="data-table" id="scuffing-points-table">
+                                    <thead>
+                                        <tr>
+                                            <th>Y</th>
+                                            <th class="num">g_Y</th>
+                                            <th class="num">σ_H,mod,Y</th>
+                                            <th class="num">v_Σvert,Y</th>
+                                            <th class="num">v_g,Y</th>
+                                            <th class="num">λ_z,Y</th>
+                                            <th class="num">μ_Y</th>
+                                            <th class="num">θ_fl,Y</th>
+                                            <th class="num">θ_C,Y</th>
+                                            <th class="num">t_C,Y (µs)</th>
+                                            <th class="num">θ_S,Y</th>
+                                            <th class="num">S_S,Y</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody></tbody>
+                                </table>
+                            </div>
+                        </div>
+                    </details>
                 </div>
 
                 <div class="grid-2">
@@ -947,15 +1118,12 @@
                 <div class="panel">
                     <div class="panel-header">
                         <span class="section-title">2D Gear Views</span>
-                        <span class="section-subtitle">Scroll to zoom • Drag to pan • Double-click to reset view</span>
                     </div>
                     <div class="grid-2">
                         <div class="graphics-card">
                             <h4 class="graphics-card-title">2D Axial Cross-Section (Blanks &amp; Pitch Cones)</h4>
                             <canvas id="canvas-axial" class="viewport-2d" width="900" height="540"></canvas>
                             <div class="graphics-controls">
-                                <button type="button" id="toggle-grid-axial" class="action-btn small-btn">Toggle
-                                    Grid</button>
                                 <button type="button" id="box-zoom-axial" class="action-btn small-btn">Box Zoom</button>
                                 <button type="button" id="dxf-axial-btn" class="action-btn small-btn">Export
                                     DXF</button>
@@ -970,8 +1138,6 @@
                             <h4 class="graphics-card-title">2D Virtual Cylindrical Tooth Mesh (at Rₘ)</h4>
                             <canvas id="canvas-virtual-mesh" class="viewport-2d" width="900" height="540"></canvas>
                             <div class="graphics-controls">
-                                <button type="button" id="toggle-grid-mesh" class="action-btn small-btn">Toggle
-                                    Grid</button>
                                 <button type="button" id="box-zoom-mesh" class="action-btn small-btn">Box Zoom</button>
                                 <button type="button" id="dxf-mesh-btn" class="action-btn small-btn">Export DXF</button>
                                 <button type="button" id="png-mesh-btn" class="action-btn small-btn">Export PNG</button>
@@ -985,15 +1151,12 @@
                 <div class="panel">
                     <div class="panel-header">
                         <span class="section-title">2D Plane of Action &amp; Contact Zone</span>
-                        <span class="section-subtitle">Method B1 Parallelogram / Method B2 Ellipse • Double-click to
-                            reset view</span>
+                        <span class="section-subtitle">Method B1 Parallelogram / Method B2 Ellipse</span>
                     </div>
                     <div class="graphics-card">
                         <canvas id="canvas-zone" class="viewport-2d" style="height:310px;" width="1200"
                             height="360"></canvas>
                         <div class="graphics-controls">
-                            <button type="button" id="toggle-grid-zone" class="action-btn small-btn">Toggle
-                                Grid</button>
                             <button type="button" id="box-zoom-zone" class="action-btn small-btn">Box Zoom</button>
                             <button type="button" id="png-zone-btn" class="action-btn small-btn">Export PNG</button>
                             <button type="button" id="popout-zone-btn" class="action-btn small-btn"
@@ -1005,8 +1168,6 @@
                 <div class="panel">
                     <div class="panel-header">
                         <span class="section-title">3D Gear Models</span>
-                        <span class="section-subtitle">Left-drag to orbit • Right-drag to pan • Scroll to zoom •
-                            Double-click to reset view</span>
                     </div>
                     <div class="grid-2">
                         <div class="graphics-card">
@@ -1015,6 +1176,8 @@
                             <div class="graphics-controls">
                                 <button type="button" id="stl-pinion-btn" class="action-btn small-btn">Export
                                     STL</button>
+                                <button type="button" id="step-pinion-btn" class="action-btn small-btn">Export
+                                    STEP</button>
                             </div>
                         </div>
 
@@ -1024,6 +1187,8 @@
                             <div class="graphics-controls">
                                 <button type="button" id="stl-wheel-btn" class="action-btn small-btn">Export
                                     STL</button>
+                                <button type="button" id="step-wheel-btn" class="action-btn small-btn">Export
+                                    STEP</button>
                             </div>
                         </div>
                     </div>
@@ -1032,8 +1197,6 @@
                 <div class="panel">
                     <div class="panel-header">
                         <span class="section-title">3D Full Assembly Meshing View</span>
-                        <span class="section-subtitle">Left-drag to orbit • Right-drag to pan • Scroll to zoom •
-                            Double-click to reset view</span>
                     </div>
                     <div class="graphics-card">
                         <div id="viewport-3d-assembly" class="viewport-3d tall"></div>
@@ -1049,6 +1212,8 @@
                                 class="graphics-speed-input" title="Rotation speed in teeth per second">
                             <button type="button" id="toggle-anim-btn" class="action-btn small-btn">Play</button>
                             <button type="button" id="stl-assembly-btn" class="action-btn small-btn">Export STL</button>
+                            <button type="button" id="step-assembly-btn" class="action-btn small-btn">Export
+                                STEP</button>
                         </div>
                     </div>
                 </div>
@@ -1136,7 +1301,6 @@
             <div class="rs-modal-header">
                 <div>
                     <h2 id="about-modal-title">Bevel &amp; Hypoid Gear Design Calculator</h2>
-                    <p class="rs-modal-subtitle">Standards &amp; Engineering Reference</p>
                 </div>
                 <button type="button" id="about-close-btn" class="rs-close-btn" aria-label="Close">&times;</button>
             </div>
@@ -1147,6 +1311,8 @@
                         Annexes B–F)</li>
                     <li><strong>ISO 10300-1/2/3:2014</strong> — Load Capacity Rating (Pitting &amp; Bending, Methods B1
                         &amp; B2; verified against <strong>ISO/TR 10300-30:2017</strong>)</li>
+                    <li><strong>ISO/TS 10300-20:2021</strong> — Scuffing Load Capacity (Flash Temperature Method;
+                        verified against <strong>ISO/TR 10300-32:2021</strong>)</li>
                     <li><strong>ANSI/AGMA ISO 17485:2006</strong> — Bevel Gear Accuracy &amp; Tolerances (Grades 2–11,
                         Annexes B &amp; C)</li>
                     <li><strong>ISO/TR 22849:2011</strong> — Design Recommendations, Blank Tolerances, Shimming &amp;
@@ -1171,10 +1337,12 @@
     <script src="js/ISO-10300-1.js"></script>
     <script src="js/ISO-10300-2.js"></script>
     <script src="js/ISO-10300-3.js"></script>
+    <script src="js/ISO-10300-20.js"></script>
     <script src="js/load-spectrum.js"></script>
     <script src="js/popout.js"></script>
     <script src="js/graphics2D.js"></script>
     <script src="js/graphics3D.js"></script>
+    <script src="js/step-export.js"></script>
     <script src="js/import-export.js"></script>
     <script src="js/report.js"></script>
     <script src="js/main.js"></script>

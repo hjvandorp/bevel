@@ -102,6 +102,14 @@
         $('theta-f2').disabled = !isCustom;
     }
 
+    function syncScuffingFields() {
+        const isDip = $('scuff-lube-type') ? $('scuff-lube-type').value === 'dip' : true;
+        if ($('scuff-ed')) $('scuff-ed').disabled = !isDip;
+        const isDirect = $('scuff-fzg-test') ? $('scuff-fzg-test').value === 'direct' : false;
+        if ($('group-scuff-fzg-stage')) $('group-scuff-fzg-stage').classList.toggle('hidden', isDirect);
+        if ($('group-scuff-theta-direct')) $('group-scuff-theta-direct').classList.toggle('hidden', !isDirect);
+    }
+
     function populateDropdowns() {
         // Cutter presets
         const cSel = $('cutter-preset');
@@ -397,6 +405,33 @@
         const bndB1 = root.ISO10300_3.calculateBendingB1(geom, virtB1, gen, { mat1, mat2, NL1, NL2, Rz1: Rz * 1.5, Rz2: Rz * 1.5, ZLS, rho_a01: geom.rho_a01, rho_a02: geom.rho_a02, wheelNonGenerated });
         const bndB2 = root.ISO10300_3.calculateBendingB2(geom, virtB2, genB2, { mat1, mat2, NL1, NL2, Rz1: Rz * 1.5, Rz2: Rz * 1.5 });
 
+        // ISO/TS 10300-20:2021 Scuffing (Flash Temperature Method)
+        const scuffNu100Raw = $('scuff-nu100') && $('scuff-nu100').value !== '' ? parseFloat($('scuff-nu100').value) : NaN;
+        const scuffEdRaw = $('scuff-ed') && $('scuff-ed').value !== '' ? numVal('scuff-ed', NaN) : NaN;
+        if ($('scuff-ed') && root.Units) {
+            $('scuff-ed').placeholder = `Auto: ${root.Units.format(0.2 * geom.de2, 'length', 1, false)}`;
+        }
+        const scuffing = root.ISO10300_20 ? root.ISO10300_20.calculateScuffing(geom, virtB1, gen, {
+            mat1, mat2, ZE,
+            nu40,
+            nu100: Number.isFinite(scuffNu100Raw) ? scuffNu100Raw : null,
+            rho15: numVal('scuff-rho15', 890),
+            oilType: $('scuff-oil-type') ? $('scuff-oil-type').value : 'mineral',
+            thetaOil: numVal('scuff-theta-oil', 90),
+            lubricationType: $('scuff-lube-type') ? $('scuff-lube-type').value : 'dip',
+            ed: Number.isFinite(scuffEdRaw) ? scuffEdRaw : null,
+            Rz1: Rz, Rz2: Rz,
+            surfaceFinish: $('scuff-surface-finish') ? $('scuff-surface-finish').value : 'ground',
+            runIn: $('scuff-run-in') ? $('scuff-run-in').value === 'true' : true,
+            crowning: $('scuff-crowning') ? $('scuff-crowning').value : 'industrial',
+            isoGrade: Math.max(grade1, grade2),
+            fzgTest: $('scuff-fzg-test') ? $('scuff-fzg-test').value : 'A/8,3/90',
+            fzgLoadStage: parseInt($('scuff-fzg-stage') ? $('scuff-fzg-stage').value : '12', 10),
+            thetaSDIN_override: numVal('scuff-theta-sdin', 458),
+            structureId: $('scuff-structure') ? $('scuff-structure').value : 'case_avg',
+            drivingGear: $('scuff-driving-gear') ? $('scuff-driving-gear').value : 'pinion'
+        }) : null;
+
         // Optional Load Spectrum
         let spectrum = null;
         if ($('spectrum-enable').checked && appState.spectrumBins.length > 0) {
@@ -424,6 +459,7 @@
         const rating = {
             b1: { virtual: virtB1, general: gen, pitting: pitB1, bending: bndB1 },
             b2: { virtual: virtB2, general: gen, pitting: pitB2, bending: bndB2 },
+            scuffing,
             spectrum
         };
 
@@ -585,13 +621,17 @@
         `).join('');
 
         // Tab 4 Rating & Efficiency
-        const b1 = rating.b1, b2 = rating.b2;
+        const b1 = rating.b1, b2 = rating.b2, scuff = rating.scuffing;
         const sfMin = (geom.inputs.gearType === 'straight' || Math.abs(geom.beta_m2) <= 5) ? 1.5 : 1.3;
         const sfClass = (val, min) => val >= min ? 'val-ok' : (val >= min * 0.85 ? 'val-warn' : 'val-fail');
+        const ssClass = val => val >= 1.5 ? 'val-ok' : (val >= 1.0 ? 'val-warn' : 'val-fail');
+        const fTemp = v => U.format(v, 'temp', 1, true);
+        const fDeltaT = k => U.isUS() ? `${(k * 1.8).toFixed(1)} °F` : `${k.toFixed(1)} K`;
 
         $('rating-kpi-strip').innerHTML = `
             <div class="kpi-card"><span class="kpi-label">Pitting SH (B1) Pinion / Wheel</span><span class="kpi-value ${sfClass(Math.min(b1.pitting.SH1, b1.pitting.SH2), 1.0)}">${b1.pitting.SH1.toFixed(2)} / ${b1.pitting.SH2.toFixed(2)}</span><span class="kpi-sub">B2: ${b2.pitting.SH1.toFixed(2)} / ${b2.pitting.SH2.toFixed(2)}</span></div>
             <div class="kpi-card"><span class="kpi-label">Bending SF (B1) Pinion / Wheel</span><span class="kpi-value ${sfClass(Math.min(b1.bending.SF1, b1.bending.SF2), sfMin)}">${b1.bending.SF1.toFixed(2)} / ${b1.bending.SF2.toFixed(2)}</span><span class="kpi-sub">B2: ${b2.bending.SF1.toFixed(2)} / ${b2.bending.SF2.toFixed(2)}</span></div>
+            ${scuff ? `<div class="kpi-card"><span class="kpi-label">Scuffing S_S (ISO 10300-20)</span><span class="kpi-value ${ssClass(scuff.S_S)}">${scuff.S_S.toFixed(2)}</span><span class="kpi-sub">θ_C,max ${fTemp(scuff.theta_C_max)} / θ_S ${fTemp(scuff.theta_S_min)}</span></div>` : ''}
             <div class="kpi-card"><span class="kpi-label">Transmitted Power</span><span class="kpi-value">${fP(b1.general.P)}</span><span class="kpi-sub">v_et2 = ${U.format(b1.general.vet2, 'velocity', undefined, true)}</span></div>
             <div class="kpi-card"><span class="kpi-label">Mesh Efficiency η_ff</span><span class="kpi-value">${efficiency.eta_ff.toFixed(2)}%</span><span class="kpi-sub">Loss: ${fP(efficiency.P_loss_total)}</span></div>
         `;
@@ -636,6 +676,47 @@
             </table>`;
         } else {
             specBox.innerHTML = '';
+        }
+
+        // Scuffing Results Table, SVG Profile & Local 11-Point Breakdown
+        if (scuff && $('scuffing-summary-table')) {
+            $('scuffing-summary-table').querySelector('tbody').innerHTML = [
+                ['Minimum Scuffing Safety Factor', 'S_S,min', `<strong class="${ssClass(scuff.S_S)}">${scuff.S_S.toFixed(2)}</strong> (at Y=${scuff.S_S_Y_idx})`],
+                ['Oil / Bulk Temperature', 'θ_Oil / θ_M', `${fTemp(scuff.theta_Oil)} / ${fTemp(scuff.theta_M)}`],
+                ['Max Flash Temperature Rise', 'θ_fl,max', fDeltaT(scuff.theta_fl_max)],
+                ['Max Contact Temperature', 'θ_C,max', `<strong>${fTemp(scuff.theta_C_max)}</strong> (at Y=${scuff.theta_C_max_Y_idx})`],
+                ['Scuffing Test Limit Temp', 'θ_S,DIN', `${fTemp(scuff.theta_SDIN)} (${scuff.fzgTest})`],
+                ['Temperature Factor / Permissible Temp', 'X_T / θ_SC', `${scuff.X_T.toFixed(3)} / ${fTemp(scuff.theta_SC)}`],
+                ['Meshing Power Loss / Mean Friction', 'P_VZP / μ_m', `${fP(scuff.P_VZP)} / ${scuff.mu_m.toFixed(4)}`],
+                ['Oil Dynamic Viscosity at θ_M', 'η_M', `${scuff.eta_M_mPas.toFixed(2)} mPa·s (ν_M = ${scuff.nu_M.toFixed(1)} cSt)`],
+                ['Lubrication / Tip Relief / Texture', 'X_S / X_CA / C_RS', `${scuff.X_S.toFixed(3)} / ${scuff.X_CA.toFixed(3)} / ${scuff.C_RS.toFixed(3)}`],
+                ['Lubricant / Structure / Run-in / Drive', 'X_L / X_W / X_E / X_Q', `${scuff.X_L.toFixed(2)} / ${scuff.X_W.toFixed(2)} / ${scuff.X_E.toFixed(2)} / ${scuff.X_Q.toFixed(3)}`]
+            ].map(r => `<tr><td>${r[0]}</td><td class="sym">${r[1]}</td><td class="num">${r[2]}</td></tr>`).join('');
+
+            if ($('scuffing-chart-wrap')) {
+                $('scuffing-chart-wrap').innerHTML = root.Graphics2D.buildScuffingProfileSVG(scuff, false);
+            }
+
+            if ($('scuffing-points-table')) {
+                $('scuffing-points-table').querySelector('tbody').innerHTML = scuff.points.map(p => {
+                    const isCrit = p.Y === scuff.S_S_Y_idx;
+                    const rowStyle = isCrit ? ' style="font-weight:600;"' : '';
+                    return `<tr${rowStyle}>
+                        <td>${p.Y}${isCrit ? ' ★' : ''}</td>
+                        <td class="num">${U.format(p.gY, 'length', 2, false)}</td>
+                        <td class="num">${U.format(p.sigma_H_mod_Y, 'stress', 0, false)}</td>
+                        <td class="num">${U.format(p.v_S_vert_Y, 'velocity', 2, false)}</td>
+                        <td class="num">${U.format(p.v_g_Y, 'velocity', 2, false)}</td>
+                        <td class="num">${p.lambda_z_Y.toFixed(3)}</td>
+                        <td class="num">${p.mu_Y.toFixed(4)}</td>
+                        <td class="num">${fDeltaT(p.theta_fl_Y)}</td>
+                        <td class="num">${fTemp(p.theta_C_Y)}</td>
+                        <td class="num">${p.t_C_Y.toFixed(1)}</td>
+                        <td class="num">${fTemp(p.theta_S_Y)}</td>
+                        <td class="num ${ssClass(p.S_S_Y)}">${p.S_S_Y.toFixed(2)}</td>
+                    </tr>`;
+                }).join('');
+            }
         }
 
         // Forces & Efficiency Tables
@@ -752,6 +833,8 @@
         $('data-type').addEventListener('change', () => syncDataTypeFields(true));
         $('taper-type').addEventListener('change', syncTaperFields);
         $('rating-view-mode').addEventListener('change', renderAllOutputs);
+        if ($('scuff-lube-type')) $('scuff-lube-type').addEventListener('change', syncScuffingFields);
+        if ($('scuff-fzg-test')) $('scuff-fzg-test').addEventListener('change', syncScuffingFields);
 
         // Annex E cutter preset
         $('cutter-preset').addEventListener('change', e => {
@@ -967,6 +1050,7 @@
                 root.ImportExport.importProjectCSVText(ev.target.result);
                 syncMethodFields();
                 syncDataTypeFields(false);
+                syncScuffingFields();
                 renderSpectrumTable();
                 calculateAll();
             };
@@ -981,27 +1065,21 @@
             if (e.dataTransfer.files[0]) handleCSVFile(e.dataTransfer.files[0]);
         });
 
-        // 2D Pan/Zoom, Grid, Box Zoom, Double-Click Reset, Exports & Popouts
-        const bind2DViewControls = (canvasId, gridBtnId, boxBtnId) => {
+        // 2D Pan/Zoom, Box Zoom, Double-Click Reset, Exports & Popouts
+        const bind2DViewControls = (canvasId, boxBtnId) => {
             const canvas = $(canvasId);
-            const gridBtn = $(gridBtnId);
             const boxBtn = $(boxBtnId);
             const syncBtns = (st) => {
-                if (gridBtn) gridBtn.classList.toggle('active-mode', Boolean(st.showGrid));
                 if (boxBtn) boxBtn.classList.toggle('active-mode', Boolean(st.boxZoomMode));
             };
             root.Graphics2D.attachPanZoom(canvas, redraw2DViews, syncBtns);
-            if (gridBtn) gridBtn.addEventListener('click', () => {
-                root.Graphics2D.toggleGrid(canvasId);
-                redraw2DViews();
-            });
             if (boxBtn) boxBtn.addEventListener('click', () => {
                 root.Graphics2D.toggleBoxZoom(canvasId, canvas);
             });
         };
-        bind2DViewControls('canvas-axial', 'toggle-grid-axial', 'box-zoom-axial');
-        bind2DViewControls('canvas-virtual-mesh', 'toggle-grid-mesh', 'box-zoom-mesh');
-        bind2DViewControls('canvas-zone', 'toggle-grid-zone', 'box-zoom-zone');
+        bind2DViewControls('canvas-axial', 'box-zoom-axial');
+        bind2DViewControls('canvas-virtual-mesh', 'box-zoom-mesh');
+        bind2DViewControls('canvas-zone', 'box-zoom-zone');
 
         root.PopoutManager.registerRenderer('axial', '2D Axial Cross-Section', off => {
             root.Graphics2D.renderAxialSection(off, appState.geom, { ignoreViewState: true, blankOpts: appState.blankOpts });
@@ -1030,10 +1108,17 @@
             if (svg) root.Graphics2D.exportSVGAsPNG(svg, 'iso17485_tolerances.png');
         });
 
-        // 3D STL Export & Assembly Controls (roll slider, hold CCW/CW, speed, play/pause)
-        $('stl-pinion-btn').addEventListener('click', () => root.Graphics3D.exportViewerSTL('viewport-3d-pinion', 'bevel_pinion.stl'));
-        $('stl-wheel-btn').addEventListener('click', () => root.Graphics3D.exportViewerSTL('viewport-3d-wheel', 'bevel_wheel.stl'));
-        $('stl-assembly-btn').addEventListener('click', () => root.Graphics3D.exportViewerSTL('viewport-3d-assembly', 'bevel_assembly.stl'));
+        // 3D STL & STEP Export + Assembly Controls (roll slider, hold CCW/CW, speed, play/pause)
+        const safeProjSlug = () => ($('project-name').value || 'bevel_gear').replace(/[^a-z0-9_-]+/gi, '_');
+        $('stl-pinion-btn').addEventListener('click', () => root.Graphics3D.exportViewerSTL('viewport-3d-pinion', `${safeProjSlug()}_pinion.stl`));
+        $('stl-wheel-btn').addEventListener('click', () => root.Graphics3D.exportViewerSTL('viewport-3d-wheel', `${safeProjSlug()}_wheel.stl`));
+        $('stl-assembly-btn').addEventListener('click', () => root.Graphics3D.exportViewerSTL('viewport-3d-assembly', `${safeProjSlug()}_assembly.stl`));
+        $('step-pinion-btn').addEventListener('click', () => root.BevelStepExport.exportSingleGearSTEP(appState.geom, true, appState.blankOpts, `${safeProjSlug()}_pinion.step`));
+        $('step-wheel-btn').addEventListener('click', () => root.BevelStepExport.exportSingleGearSTEP(appState.geom, false, appState.blankOpts, `${safeProjSlug()}_wheel.step`));
+        $('step-assembly-btn').addEventListener('click', () => {
+            const phase = parseFloat($('roll-slider-assembly-3d')?.value || '0') || 0;
+            root.BevelStepExport.exportAssemblySTEP(appState.geom, appState.blankOpts, phase, `${safeProjSlug()}_assembly.step`);
+        });
 
         const setAnimState = (running) => {
             appState.animRunning = Boolean(running);
@@ -1081,6 +1166,7 @@
         // Initial run with ISO F.2 Spiral Bevel preset
         syncMethodFields();
         syncDataTypeFields(false);
+        syncScuffingFields();
         calculateAll();
     }
 
