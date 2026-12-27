@@ -649,16 +649,18 @@
         ctx.fillStyle = light ? 'rgba(255, 255, 255, 0.86)' : 'rgba(208, 213, 221, 0.84)';
         ctx.fillRect(6, 4, W - 12, geom.rootFillet ? 64 : 46);
 
+        const U = root.Units;
+        const fmtL = v => U ? U.format(v, 'length', undefined, true) : `${v.toFixed(2)} mm`;
         ctx.fillStyle = '#1b1f26';
         ctx.font = '600 14px Roboto, sans-serif';
         ctx.fillText(`Virtual Cylindrical Normal Mesh (at Rm) — zvn1=${virtB1.zvn1.toFixed(1)}, zvn2=${virtB1.zvn2.toFixed(1)}, αe=${virtB1.alpha_e.toFixed(2)}°`, 12, 22);
         ctx.font = '500 12.5px Roboto, sans-serif';
         ctx.fillStyle = '#dc2626';
-        ctx.fillText(`— Line of Action (gva=${virtB1.gva.toFixed(2)} mm, εvα=${virtB1.eps_valpha.toFixed(3)}, εvβ=${virtB1.eps_vbeta.toFixed(3)}, εvγ=${virtB1.eps_vgamma.toFixed(3)})`, 12, 41);
+        ctx.fillText(`— Line of Action (gva=${fmtL(virtB1.gva)}, εvα=${virtB1.eps_valpha.toFixed(3)}, εvβ=${virtB1.eps_vbeta.toFixed(3)}, εvγ=${virtB1.eps_vgamma.toFixed(3)})`, 12, 41);
         if (geom.rootFillet) {
             const rfOk = geom.rootFillet.allOk;
             ctx.fillStyle = rfOk ? '#15803d' : '#dc2626';
-            ctx.fillText(`Root Fillets: ρa01=${geom.rho_a01.toFixed(2)} mm, ρa02=${geom.rho_a02.toFixed(2)} mm — ${rfOk ? 'Clear of Working Depth' : 'CHECK INTERFERENCE / CLEARANCE'}`, 12, 59);
+            ctx.fillText(`Root Fillets: ρa01=${fmtL(geom.rho_a01)}, ρa02=${fmtL(geom.rho_a02)} — ${rfOk ? 'Clear of Working Depth' : 'CHECK INTERFERENCE / CLEARANCE'}`, 12, 59);
         }
         drawBoxZoomRect(ctx, st);
     }
@@ -737,7 +739,9 @@
             ctx.fillText(label, p2x + 6, p2y + 4);
         };
 
-        drawContact(virtB1.contactPitting.m, '#dc2626', 2.6, `lbm = ${virtB1.lbm.toFixed(2)} mm`);
+        const U = root.Units;
+        const fmtL = v => U ? U.format(v, 'length', undefined, true) : `${v.toFixed(2)} mm`;
+        drawContact(virtB1.contactPitting.m, '#dc2626', 2.6, `lbm = ${fmtL(virtB1.lbm)}`);
         drawContact(virtB1.contactPitting.t, '#b34d00', 1.6, 'lt');
         drawContact(virtB1.contactPitting.r, '#b34d00', 1.6, 'lr');
 
@@ -747,7 +751,7 @@
 
         ctx.fillStyle = '#1b1f26';
         ctx.font = '600 14px Roboto, sans-serif';
-        ctx.fillText(`Plane of Action & Contact Zone — bv,eff = ${bveff.toFixed(2)} mm, gva = ${gva.toFixed(2)} mm, βvb = ${virtB1.beta_vb.toFixed(2)}°`, 12, 21);
+        ctx.fillText(`Plane of Action & Contact Zone — bv,eff = ${fmtL(bveff)}, gva = ${fmtL(gva)}, βvb = ${virtB1.beta_vb.toFixed(2)}°`, 12, 21);
         ctx.font = '500 12.5px Roboto, sans-serif';
         ctx.fillStyle = '#1d4ed8';
         ctx.fillText('■ Method B1 Zone (Parallelogram)', 12, H - 10);
@@ -769,9 +773,16 @@
         const ISO17485 = root.ISO17485;
         if (!ISO17485 || !tol || !geom) return '';
 
+        const U = root.Units;
+        const isUS = Boolean(U && U.isUS());
+        const toDisp = v => isUS ? U.fromMetric(v, 'micro') : v;
+        const unitLbl = isUS ? 'mil' : 'µm';
+
         const series1 = grades.map(g => ISO17485.calculateMemberTolerances({ dT: tol.dT1, mmn: geom.mmn, z: geom.inputs.z1, grade: g }));
         const series2 = grades.map(g => ISO17485.calculateMemberTolerances({ dT: tol.dT2, mmn: geom.mmn, z: geom.inputs.z2, grade: g }));
         const maxVal = Math.max(...series2.map(s => s.FpT), 20);
+        const maxDisp = toDisp(maxVal);
+        const tickDec = isUS ? (maxDisp >= 20 ? 1 : 2) : 0;
 
         const bg = lightTheme ? '#ffffff' : '#d0d5dd';
         const fg = '#1b1f26';
@@ -791,7 +802,7 @@
             const val = (maxVal * i) / 4;
             const y = yOf(val);
             gridSvg += `<line x1="${padL}" y1="${y.toFixed(1)}" x2="${W - padR}" y2="${y.toFixed(1)}" stroke="${grid}" stroke-width="1"/>`;
-            gridSvg += `<text x="${padL - 8}" y="${(y + 4).toFixed(1)}" fill="${fg}" font-size="10.5" text-anchor="end">${val.toFixed(0)}</text>`;
+            gridSvg += `<text x="${padL - 8}" y="${(y + 4).toFixed(1)}" fill="${fg}" font-size="10.5" text-anchor="end">${toDisp(val).toFixed(tickDec)}</text>`;
         }
         grades.forEach(g => {
             const x = xOf(g);
@@ -803,7 +814,7 @@
         const curX2 = xOf(tol.wheel.grade);
 
         return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${W} ${H}" width="${W}" height="${H}" style="font-family:Roboto,sans-serif;background:${bg};border-radius:4px;">
-            <text x="${padL}" y="22" fill="${fg}" font-size="13" font-weight="600">ANSI/AGMA ISO 17485:2006 Pitch &amp; Cumulative Tolerances vs Accuracy Grade (µm)</text>
+            <text x="${padL}" y="22" fill="${fg}" font-size="13" font-weight="600">ISO 17485:2006 Pitch &amp; Cumulative Tolerances vs Accuracy Grade (${unitLbl})</text>
             ${gridSvg}
             <path d="${pathOf(series2, 'FpT')}" fill="none" stroke="${wCol}" stroke-width="2.2"/>
             <path d="${pathOf(series1, 'FpT')}" fill="none" stroke="${pCol}" stroke-width="2.2"/>

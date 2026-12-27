@@ -42,6 +42,77 @@
         const scuff = rating ? rating.scuffing : null;
         const scuffSvg = scuff ? root.Graphics2D.buildScuffingProfileSVG(scuff, true) : '';
 
+        const now = new Date();
+        const pad2 = n => String(n).padStart(2, '0');
+        const timestampStr = `${now.getFullYear()}-${pad2(now.getMonth() + 1)}-${pad2(now.getDate())} ${pad2(now.getHours())}:${pad2(now.getMinutes())}`;
+        const escHtml = s => String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+        const escCssStr = s => String(s ?? '').replace(/\\/g, '\\\\').replace(/"/g, '\\"').replace(/\r?\n/g, ' ');
+        const footerLeftText = escCssStr(`${projectName || 'Bevel & Hypoid Gear Design'}  |  ${timestampStr}`);
+
+        let savedPreparedBy = '';
+        try { savedPreparedBy = localStorage.getItem('gearReportPreparedBy') || ''; } catch (e) { /* ignore */ }
+
+        const gearTypeMap = {
+            straight: 'Straight Bevel',
+            zerol: 'Zerol Bevel',
+            spiral: 'Spiral Bevel',
+            hypoid: 'Hypoid Gear'
+        };
+        const gearTypeLabel = gearTypeMap[geom.inputs.gearType] || geom.inputs.gearType.toUpperCase();
+        const processLabel = geom.inputs.process === 'face_hobbing' ? 'Face Hobbing' : 'Face Milling';
+
+        const sfMin = (geom.inputs.gearType === 'straight' || Math.abs(geom.beta_m2) <= 5) ? 1.5 : 1.3;
+        const minSH = b1 ? Math.min(b1.pitting.SH1, b1.pitting.SH2) : NaN;
+        const minSF = b1 ? Math.min(b1.bending.SF1, b1.bending.SF2) : NaN;
+        const minSS = scuff ? scuff.S_S : NaN;
+        const shCls = Number.isFinite(minSH) ? (minSH >= 1.0 ? 'pass' : 'fail') : '';
+        const sfCls = Number.isFinite(minSF) ? (minSF >= sfMin ? 'pass' : 'fail') : '';
+        const ssCls = Number.isFinite(minSS) ? (minSS >= 1.5 ? 'pass' : (minSS < 1.0 ? 'fail' : 'warn')) : '';
+
+        const execSummaryHTML = `
+    <div class="kpi-strip">
+        <div class="kpi-cell">
+            <div class="kpi-label">Gear Ratio</div>
+            <div class="kpi-value">${geom.u.toFixed(3)} : 1</div>
+            <div class="kpi-sub">z<sub>1</sub> = ${geom.inputs.z1} / z<sub>2</sub> = ${geom.inputs.z2} &bull; m<sub>mn</sub> = ${U.format(geom.mmn, 'pitch', undefined, true)}</div>
+        </div>
+        <div class="kpi-cell">
+            <div class="kpi-label">Gear Type</div>
+            <div class="kpi-value">${gearTypeLabel}</div>
+            <div class="kpi-sub">&Sigma; = ${geom.inputs.Sigma.toFixed(1)}&deg; &bull; &beta;<sub>m2</sub> = ${geom.beta_m2.toFixed(1)}&deg;${Math.abs(geom.inputs.a) > 1e-6 ? ` &bull; a = ${fL(geom.inputs.a)}` : ''}</div>
+        </div>
+        <div class="kpi-cell">
+            <div class="kpi-label">Transmitted Power</div>
+            <div class="kpi-value">${b1 ? fP(b1.general.P) : '—'}</div>
+            <div class="kpi-sub">${b1 ? `Pinion Speed: ${b1.general.n1.toFixed(1)} RPM` : ''}</div>
+        </div>
+        ${b1 ? `
+        <div class="kpi-cell">
+            <div class="kpi-label">Min. ISO 10300 Safety (B1)</div>
+            <div class="kpi-value"><span class="${shCls}">S<sub>H</sub> ${minSH.toFixed(2)}</span><span class="kpi-sep">/</span><span class="${sfCls}">S<sub>F</sub> ${minSF.toFixed(2)}</span></div>
+            <div class="kpi-sub">${Number.isFinite(minSS) ? `Scuffing S<sub>S</sub>: <span class="${ssCls}">${minSS.toFixed(2)}</span>` : `B2: S<sub>H</sub> ${Math.min(b2.pitting.SH1, b2.pitting.SH2).toFixed(2)} / S<sub>F</sub> ${Math.min(b2.bending.SF1, b2.bending.SF2).toFixed(2)}`}</div>
+        </div>` : ''}
+    </div>`;
+
+        const tocEntries = [
+            { show: true, id: 'sec-1', label: '1. Design Checks &amp; Warnings' },
+            { show: true, id: 'sec-2', label: '2. ISO 23509:2016 Macrogeometry &amp; Blanks' },
+            { show: true, id: 'sec-3', label: '3. ISO 17485:2006 Tolerances &amp; ISO/TR 22849' },
+            { show: Boolean(b1 && b2), id: 'sec-4', label: '4. ISO 10300-1/2/3:2014 Load Capacity Rating' },
+            { show: Boolean(spec), id: 'sec-4b', label: '4b. Variable-Load Spectrum Lifetime' },
+            { show: Boolean(scuff), id: 'sec-4c', label: '4c. ISO/TS 10300-20:2021 Scuffing Capacity' },
+            { show: true, id: 'sec-5', label: '5. 3D Mesh Forces &amp; Efficiency' },
+            { show: true, id: 'sec-6', label: '6. 2D Engineering Views' }
+        ].filter(e => e.show);
+
+        const tocHTML = `
+    <nav class="toc-box">
+        <div class="toc-title">Contents</div>
+        <div class="toc-grid">
+            ${tocEntries.map(e => `<a class="toc-link" href="#${e.id}">${e.label}</a>`).join('')}
+        </div>
+    </nav>`;
+
         const warnHtml = (warnings || []).map(w =>
             `<li class="w-${w.severity}"><strong>[${w.code}]</strong> ${w.message}</li>`
         ).join('');
@@ -53,10 +124,61 @@
 <title>${projectName || 'Bevel Gear Design'} — Engineering Report</title>
 <link href="https://fonts.googleapis.com/css2?family=Roboto:wght@400;500;600;700&display=swap" rel="stylesheet">
 <style>
+    @page {
+        size: letter portrait;
+        margin: 0.45in 0.45in 0.6in 0.45in;
+        @bottom-left {
+            content: "${footerLeftText}";
+            font-family: 'Roboto', 'Segoe UI', system-ui, sans-serif;
+            font-size: 7.5pt;
+            color: #4b5563;
+            border-top: 0.5pt solid #cbd5e1;
+            padding-top: 4pt;
+            vertical-align: top;
+        }
+        @bottom-right {
+            content: "Page " counter(page) " of " counter(pages);
+            font-family: 'Roboto', 'Segoe UI', system-ui, sans-serif;
+            font-size: 7.5pt;
+            font-weight: 500;
+            color: #4b5563;
+            border-top: 0.5pt solid #cbd5e1;
+            padding-top: 4pt;
+            vertical-align: top;
+        }
+    }
     * { box-sizing: border-box; margin: 0; padding: 0; }
-    body { font-family: 'Roboto', 'Segoe UI', system-ui, -apple-system, sans-serif; color: #1b1f26; background: #c5cbd3; padding: 24px; line-height: 1.45; }
-    .sheet { max-width: 1020px; margin: 0 auto; background: #fff; padding: 32px 36px; border: 1px solid #aab2bd; border-radius: 6px; }
-    .top-bar { display: flex; justify-content: space-between; align-items: flex-start; border-bottom: 2px solid #ff800d; padding-bottom: 14px; margin-bottom: 20px; }
+    body { font-family: 'Roboto', 'Segoe UI', system-ui, -apple-system, sans-serif; font-variant-numeric: tabular-nums; color: #1b1f26; background: #c5cbd3; padding: 0 16px 32px 16px; line-height: 1.4; }
+    .rep-toolbar { position: sticky; top: 0; z-index: 100; max-width: 8.5in; margin: 0 auto 14px auto; background: #2c313a; color: #f1f5f9; padding: 8px 14px; display: flex; align-items: center; justify-content: space-between; gap: 12px; border-bottom: 2px solid #ff800d; box-shadow: 0 2px 8px rgba(0,0,0,0.2); }
+    .rep-toolbar-left { display: flex; align-items: center; gap: 8px; font-size: 0.85rem; }
+    .rep-toolbar label { color: #cbd5e1; font-weight: 500; white-space: nowrap; }
+    .rep-toolbar input { background: #edf0f3; color: #1b1f26; border: 1px solid #9da6b3; border-radius: 3px; padding: 4px 8px; font-family: inherit; font-size: 0.85rem; width: 210px; }
+    .rep-toolbar input:focus { outline: 2px solid #ff800d; outline-offset: -1px; }
+    .btn-print { background: #ff800d; color: #141517; border: none; padding: 6px 14px; border-radius: 4px; font-family: inherit; font-size: 0.85rem; font-weight: 600; cursor: pointer; display: inline-flex; align-items: center; gap: 6px; }
+    .btn-print:hover { background: #e87000; }
+    .sheet { max-width: 8.5in; margin: 0 auto; background: #fff; padding: 0.42in 0.45in; border: 1px solid #9da6b3; box-shadow: 0 2px 12px rgba(0,0,0,0.14); }
+    .title-block { border-top: 3px solid #e87000; border-bottom: 1.5px solid #1b1f26; border-left: 1px solid #cbd5e1; border-right: 1px solid #cbd5e1; margin-bottom: 10px; }
+    .title-block-top { display: flex; justify-content: space-between; align-items: stretch; }
+    .title-main { flex: 1.25; padding: 8px 12px; border-right: 1px solid #cbd5e1; display: flex; flex-direction: column; justify-content: center; }
+    .title-main h1 { margin: 0; font-size: 14.5pt; font-weight: 700; color: #1b1f26; line-height: 1.2; }
+    .title-meta { flex: 1; display: grid; grid-template-columns: auto 1fr; font-size: 8pt; }
+    .title-meta-lbl { padding: 3px 8px; background: #f1f5f9; color: #4b5563; font-weight: 600; border-bottom: 1px solid #e2e8f0; border-right: 1px solid #e2e8f0; white-space: nowrap; }
+    .title-meta-val { padding: 3px 8px; color: #1b1f26; font-weight: 500; border-bottom: 1px solid #e2e8f0; }
+    .title-meta-lbl:nth-last-child(2), .title-meta-val:last-child { border-bottom: none; }
+    .title-standards { padding: 3px 12px; background: #f8fafc; border-top: 1px solid #cbd5e1; font-size: 7.4pt; color: #4b5563; display: flex; justify-content: space-between; gap: 12px; }
+    .kpi-strip { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); border: 1px solid #cbd5e1; background: #f8fafc; margin-bottom: 10px; break-inside: avoid; page-break-inside: avoid; }
+    .kpi-cell { padding: 6px 9px; border-right: 1px solid #cbd5e1; }
+    .kpi-cell:last-child { border-right: none; }
+    .kpi-label { font-size: 7pt; font-weight: 600; text-transform: uppercase; letter-spacing: 0.5px; color: #4b5563; margin-bottom: 2px; }
+    .kpi-value { font-size: 10.5pt; font-weight: 700; color: #1b1f26; }
+    .kpi-sub { font-size: 7.4pt; color: #4b5563; margin-top: 1px; }
+    .kpi-sep { color: #94a3b8; margin: 0 3px; font-weight: 400; }
+    .toc-box { border: 1px solid #cbd5e1; background: #f8fafc; padding: 6px 10px; margin-bottom: 12px; break-inside: avoid; page-break-inside: avoid; }
+    .toc-title { font-size: 7.4pt; font-weight: 700; text-transform: uppercase; letter-spacing: 0.6px; color: #4b5563; margin-bottom: 4px; border-bottom: 1px solid #e2e8f0; padding-bottom: 2px; }
+    .toc-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 2px 16px; }
+    .toc-link { font-size: 8.2pt; font-weight: 500; color: #1b1f26; text-decoration: none; padding: 1px 0; }
+    .toc-link:hover { color: #b34d00; text-decoration: underline; }
+    .warn { color: #b45309; font-weight: 600; }
     h1 { font-size: 1.55rem; color: #1b1f26; }
     .meta { font-size: 0.85rem; color: #4b5563; margin-top: 4px; }
     .print-btn { background: #ff800d; color: #141517; border: 1px solid #ff800d; padding: 8px 16px; border-radius: 4px; font-family: inherit; font-weight: 600; cursor: pointer; }
@@ -76,32 +198,55 @@
     .pass { color: #15803d; font-weight: 600; }
     .fail { color: #b91c1c; font-weight: 600; }
     @media print {
-        body { background: #fff; padding: 0; }
-        .sheet { border: none; padding: 0; }
+        body { background: #fff; padding: 0; margin: 0; }
+        .sheet { border: none; box-shadow: none; padding: 0; max-width: 100%; width: 100%; margin: 0; }
         .no-print { display: none !important; }
         .page-break { page-break-before: always; }
     }
 </style>
 </head>
 <body>
+<div class="rep-toolbar no-print">
+    <div class="rep-toolbar-left">
+        <label for="prepared-by-input">Prepared By:</label>
+        <input type="text" id="prepared-by-input" value="${escHtml(savedPreparedBy)}" placeholder="Engineer Name / Initials" autocomplete="name">
+    </div>
+    <button class="btn-print" onclick="window.print()">
+        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path><polyline points="7 10 12 15 17 10"></polyline><line x1="12" y1="15" x2="12" y2="3"></line></svg>
+        Print / Save as PDF
+    </button>
+</div>
+
 <div class="sheet">
-    <div class="top-bar">
-        <div>
-            <h1>${projectName || 'Bevel & Hypoid Gear Design Report'}</h1>
-            <div class="meta">
-                Gear Type: <strong>${geom.inputs.gearType.toUpperCase()}</strong> &bull;
-                ISO 23509:2016 Method ${geom.inputs.method} (${geom.inputs.process.replace('_', ' ')}) &bull;
-                Units: <strong>${U.isUS() ? 'US Customary' : 'SI Metric'}</strong> &bull;
-                Generated: ${new Date().toLocaleString()}
+    <header class="title-block">
+        <div class="title-block-top">
+            <div class="title-main">
+                <h1>${escHtml(projectName || 'Bevel & Hypoid Gear Design Report')}</h1>
+            </div>
+            <div class="title-meta">
+                <div class="title-meta-lbl">Prepared By</div>
+                <div class="title-meta-val" id="rep-prepared-by">${escHtml(savedPreparedBy) || '—'}</div>
+                <div class="title-meta-lbl">Date / Time</div>
+                <div class="title-meta-val">${timestampStr}</div>
+                <div class="title-meta-lbl">Unit System</div>
+                <div class="title-meta-val">${U.isUS() ? 'US Customary (in, lbf-ft, hp, ksi)' : 'Metric SI (mm, Nm, kW, MPa)'}</div>
+                <div class="title-meta-lbl">Method</div>
+                <div class="title-meta-val">ISO 23509 Method ${geom.inputs.method} (${processLabel})</div>
             </div>
         </div>
-        <button class="print-btn no-print" onclick="window.print()">Print / Save PDF</button>
-    </div>
+        <div class="title-standards">
+            <span><strong>Standards:</strong> ISO 23509:2016 &bull; ISO 10300-1/2/3/20 &bull; ISO 17485:2006 &bull; ISO/TR 22849:2011</span>
+            <span>Bevel &amp; Hypoid Gear Design</span>
+        </div>
+    </header>
 
-    <h2>1. Design Checks &amp; Warnings</h2>
+    ${execSummaryHTML}
+    ${tocHTML}
+
+    <h2 id="sec-1">1. Design Checks &amp; Warnings</h2>
     <ul class="warn-list">${warnHtml}</ul>
 
-    <h2>2. ISO 23509:2016 Macrogeometry &amp; Blank Dimensions</h2>
+    <h2 id="sec-2">2. ISO 23509:2016 Macrogeometry &amp; Blank Dimensions</h2>
     <table>
         <thead><tr><th>Parameter</th><th>Symbol</th><th class="num">Pinion (1)</th><th class="num">Wheel (2)</th></tr></thead>
         <tbody>
@@ -129,7 +274,7 @@
         </tbody>
     </table>
 
-    <h2>3. ANSI/AGMA ISO 17485:2006 Tolerances &amp; ISO/TR 22849:2011 Design</h2>
+    <h2 id="sec-3">3. ISO 17485:2006 Tolerances &amp; ISO/TR 22849:2011 Design</h2>
     <div class="grid-2">
         <table>
             <thead><tr><th>ISO 17485:2006 Tolerance</th><th class="num">Pinion (G${tol.pinion.grade})</th><th class="num">Wheel (G${tol.wheel.grade})</th></tr></thead>
@@ -157,7 +302,7 @@
     <div style="margin:10px 0;">${tolSvg}</div>
 
     <div class="page-break"></div>
-    <h2>4. ISO 10300-1/2/3:2014 Load Capacity Rating (Method B1 vs Method B2)</h2>
+    <h2 id="sec-4">4. ISO 10300-1/2/3:2014 Load Capacity Rating (Method B1 vs Method B2)</h2>
     ${b1 && b2 ? `
     <table>
         <thead><tr><th>Rating Result</th><th class="num">Method B1 (ISO)</th><th class="num">Method B2 (AGMA)</th></tr></thead>
@@ -174,7 +319,7 @@
     </table>` : ''}
 
     ${spec ? `
-    <h2>4b. Variable-Load Spectrum Lifetime (Palmgren-Miner, ${spec.binCount} bins, ${spec.totalHours.toFixed(1)} h)</h2>
+    <h2 id="sec-4b">4b. Variable-Load Spectrum Lifetime (Palmgren-Miner, ${spec.binCount} bins, ${spec.totalHours.toFixed(1)} h)</h2>
     <table>
         <thead><tr><th>Failure Mode</th><th class="num">Pinion Damage U / SF / Life</th><th class="num">Wheel Damage U / SF / Life</th></tr></thead>
         <tbody>
@@ -184,7 +329,7 @@
     </table>` : ''}
 
     ${scuff ? `
-    <h2>4c. ISO/TS 10300-20:2021 Scuffing Load Capacity (Flash Temperature Method)</h2>
+    <h2 id="sec-4c">4c. ISO/TS 10300-20:2021 Scuffing Load Capacity (Flash Temperature Method)</h2>
     <table>
         <thead><tr><th>Scuffing Parameter</th><th>Symbol</th><th class="num">Value</th></tr></thead>
         <tbody>
@@ -198,7 +343,7 @@
     </table>
     <div style="margin:10px 0;">${scuffSvg}</div>` : ''}
 
-    <h2>5. 3D Mesh Forces (ISO 23509:2016 Annex D) &amp; Efficiency (ISO/TR 22849:2011 Cl. 6)</h2>
+    <h2 id="sec-5">5. 3D Mesh Forces (ISO 23509:2016 Annex D) &amp; Efficiency (ISO/TR 22849:2011 Cl. 6)</h2>
     <div class="grid-2">
         <table>
             <thead><tr><th>Force Component (${forces.loadedFlank})</th><th class="num">Pinion</th><th class="num">Wheel</th></tr></thead>
@@ -223,12 +368,25 @@
         </table>
     </div>
 
-    <h2>6. 2D Engineering Views</h2>
+    <h2 id="sec-6">6. 2D Engineering Views</h2>
     <div class="grid-2">
         <img class="snap" src="${axialUrl}" alt="Axial Cross-Section">
         <img class="snap" src="${meshUrl}" alt="Virtual Cylindrical Tooth Mesh">
     </div>
 </div>
+<script>
+    (function() {
+        const inp = document.getElementById('prepared-by-input');
+        const out = document.getElementById('rep-prepared-by');
+        if (inp && out) {
+            inp.addEventListener('input', () => {
+                const v = inp.value.trim();
+                out.textContent = v || '—';
+                try { localStorage.setItem('gearReportPreparedBy', v); } catch (e) {}
+            });
+        }
+    })();
+</script>
 </body>
 </html>`;
 
